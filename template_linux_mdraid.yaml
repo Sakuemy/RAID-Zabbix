@@ -1,0 +1,284 @@
+zabbix_export:
+  version: '6.0'
+  date: '2026-11-19T12:00:00Z'
+  groups:
+    - uuid: 643e94a75a5543bf8420bd3f706c1517
+      name: 'Templates/Server hardware'
+  templates:
+    - uuid: 5c8162060c1a40b79f6786bec81c0761
+      template: 'Linux MDRAID by Zabbix agent'
+      name: 'Linux MDRAID by Zabbix agent'
+      description: |
+        Мониторинг Linux software RAID (mdadm / md) через Zabbix agent 1 (passive).
+        Требуется скрипт /etc/zabbix/scripts/mdraid.sh и файл userparameter_mdraid.conf на хосте.
+        Состояние массива: 0 - OK, 1 - идёт sync/check, 2 - деградирован, 3 - неактивен/отказ.
+      groups:
+        - name: 'Templates/Server hardware'
+      macros:
+        - macro: '{$MDRAID.MISMATCH.MAX}'
+          value: '0'
+          description: 'Допустимое значение mismatch_cnt (после проверки массива)'
+        - macro: '{$MDRAID.NODATA.TIMEOUT}'
+          value: 15m
+          description: 'Через сколько отсутствия данных срабатывает триггер'
+      items:
+        - uuid: a9e2f53a09be4aa1bc9dc2eb0aff2b17
+          name: 'MDRAID: количество массивов'
+          key: mdraid.arrays.count
+          delay: 5m
+          description: 'Число активных md-устройств на сервере'
+          tags:
+            - tag: component
+              value: raid
+          triggers:
+            - uuid: 86990a2f30f444e1a822f225a1f6492d
+              expression: 'change(/Linux MDRAID by Zabbix agent/mdraid.arrays.count)<0'
+              name: 'MDRAID: количество массивов уменьшилось (исчез md-массив)'
+              priority: HIGH
+              description: 'Один из md-массивов остановлен или пропал. Проверьте: cat /proc/mdstat'
+              manual_close: 'YES'
+      discovery_rules:
+        - uuid: 53c1ba5f4ec7455ebd1cec364964e0c4
+          name: 'Обнаружение MD RAID массивов'
+          key: mdraid.discovery
+          delay: 1h
+          lifetime: 7d
+          description: 'Обнаружение массивов /dev/mdX'
+          item_prototypes:
+            - uuid: 17ef8a48af684e688fa1f6e50b28c52b
+              name: 'RAID {#MDNAME}: состояние'
+              key: 'mdraid.array[{#MDNAME},status]'
+              delay: 1m
+              valuemap:
+                name: 'MDRAID status'
+              description: 'Итоговое состояние массива'
+              tags:
+                - tag: component
+                  value: raid
+                - tag: raid
+                  value: '{#MDNAME}'
+              trigger_prototypes:
+                - uuid: b6db1f7e249d4a8285de13f26f0892ff
+                  expression: 'last(/Linux MDRAID by Zabbix agent/mdraid.array[{#MDNAME},status])=3'
+                  name: 'RAID {#MDNAME}: массив неактивен или отказал'
+                  priority: DISASTER
+                  description: 'Проверьте: cat /proc/mdstat; mdadm --detail /dev/{#MDNAME}'
+                - uuid: 9e94fd71e96c4fd2b08d2745b3ebb085
+                  expression: 'last(/Linux MDRAID by Zabbix agent/mdraid.array[{#MDNAME},status])=2'
+                  name: 'RAID {#MDNAME}: массив деградирован (вышел из строя диск)'
+                  priority: HIGH
+                  description: 'Проверьте: cat /proc/mdstat; mdadm --detail /dev/{#MDNAME}'
+                - uuid: 95dec38bc2ae48dd95ba76142e30cf1d
+                  expression: 'nodata(/Linux MDRAID by Zabbix agent/mdraid.array[{#MDNAME},status],{$MDRAID.NODATA.TIMEOUT})=1'
+                  name: 'RAID {#MDNAME}: нет данных от агента'
+                  priority: WARNING
+            - uuid: 73f19e5b52754a6baf384cba08002748
+              name: 'RAID {#MDNAME}: состояние (array_state)'
+              key: 'mdraid.array[{#MDNAME},array_state]'
+              delay: 1m
+              trends: '0'
+              value_type: CHAR
+              description: 'clean, active, inactive, read-auto и т.д.'
+              tags:
+                - tag: component
+                  value: raid
+                - tag: raid
+                  value: '{#MDNAME}'
+            - uuid: 3ccceaf95cc341749e7b23fcc9d76d63
+              name: 'RAID {#MDNAME}: уровень'
+              key: 'mdraid.array[{#MDNAME},level]'
+              delay: 1h
+              trends: '0'
+              value_type: CHAR
+              tags:
+                - tag: component
+                  value: raid
+                - tag: raid
+                  value: '{#MDNAME}'
+            - uuid: 38c17057aa774756ae4883eeadec71f9
+              name: 'RAID {#MDNAME}: mdstat'
+              key: 'mdraid.array[{#MDNAME},mdstat]'
+              delay: 1m
+              trends: '0'
+              value_type: CHAR
+              description: 'U - диск работает, _ - диск отсутствует/сбойный, например [UU] или [U_]'
+              tags:
+                - tag: component
+                  value: raid
+                - tag: raid
+                  value: '{#MDNAME}'
+            - uuid: 173906738ed84c87abac08b8f952d786
+              name: 'RAID {#MDNAME}: размер'
+              key: 'mdraid.array[{#MDNAME},size]'
+              delay: 1h
+              units: B
+              tags:
+                - tag: component
+                  value: raid
+                - tag: raid
+                  value: '{#MDNAME}'
+            - uuid: 6f143c2670c64f2e820e900d65ac932a
+              name: 'RAID {#MDNAME}: дисков в массиве (по конфигурации)'
+              key: 'mdraid.array[{#MDNAME},raid_disks]'
+              delay: 5m
+              tags:
+                - tag: component
+                  value: raid
+                - tag: raid
+                  value: '{#MDNAME}'
+            - uuid: 0a740284eca94d52b24c2c9767e66638
+              name: 'RAID {#MDNAME}: активных дисков'
+              key: 'mdraid.array[{#MDNAME},active_disks]'
+              delay: 1m
+              tags:
+                - tag: component
+                  value: raid
+                - tag: raid
+                  value: '{#MDNAME}'
+            - uuid: af275459baa147349a6e52280b56971c
+              name: 'RAID {#MDNAME}: запасных дисков'
+              key: 'mdraid.array[{#MDNAME},spare_disks]'
+              delay: 1m
+              tags:
+                - tag: component
+                  value: raid
+                - tag: raid
+                  value: '{#MDNAME}'
+            - uuid: b631cae0ca484cc4bbe62eddc92d673d
+              name: 'RAID {#MDNAME}: сбойных дисков'
+              key: 'mdraid.array[{#MDNAME},failed_disks]'
+              delay: 1m
+              tags:
+                - tag: component
+                  value: raid
+                - tag: raid
+                  value: '{#MDNAME}'
+            - uuid: bee10a18fd714a949166655265a82c7f
+              name: 'RAID {#MDNAME}: отсутствующих дисков (degraded)'
+              key: 'mdraid.array[{#MDNAME},degraded]'
+              delay: 1m
+              description: 'Сколько дисков не хватает до полного массива (0 - массив полный)'
+              tags:
+                - tag: component
+                  value: raid
+                - tag: raid
+                  value: '{#MDNAME}'
+            - uuid: 4449267b41024601a3ad8de9dd79a199
+              name: 'RAID {#MDNAME}: текущая операция'
+              key: 'mdraid.array[{#MDNAME},sync_action]'
+              delay: 1m
+              trends: '0'
+              value_type: CHAR
+              description: 'idle, resync, recover, check, repair, reshape'
+              tags:
+                - tag: component
+                  value: raid
+                - tag: raid
+                  value: '{#MDNAME}'
+              trigger_prototypes:
+                - uuid: 9f9fa5c46d4443fdb45a775f9bdd86b9
+                  expression: 'find(/Linux MDRAID by Zabbix agent/mdraid.array[{#MDNAME},sync_action],,"regexp","^(resync|recover|reshape)$")=1'
+                  name: 'RAID {#MDNAME}: идёт синхронизация/перестроение массива'
+                  priority: INFO
+                  description: 'Плановая проверка (check) не вызывает этот триггер.'
+            - uuid: 39e4896e4e1d4cd688b6795bb70c6781
+              name: 'RAID {#MDNAME}: прогресс синхронизации'
+              key: 'mdraid.array[{#MDNAME},sync_progress]'
+              delay: 1m
+              value_type: FLOAT
+              units: '%'
+              description: '100 - операция не выполняется'
+              tags:
+                - tag: component
+                  value: raid
+                - tag: raid
+                  value: '{#MDNAME}'
+            - uuid: 34fbf6005dba432687324fb3b2171e2b
+              name: 'RAID {#MDNAME}: скорость синхронизации'
+              key: 'mdraid.array[{#MDNAME},sync_speed]'
+              delay: 1m
+              units: Bps
+              preprocessing:
+                - type: MULTIPLIER
+                  parameters:
+                    - '1024'
+              tags:
+                - tag: component
+                  value: raid
+                - tag: raid
+                  value: '{#MDNAME}'
+            - uuid: 8483321c54014c1c95ae3fd74a8967ac
+              name: 'RAID {#MDNAME}: mismatch_cnt'
+              key: 'mdraid.array[{#MDNAME},mismatch_cnt]'
+              delay: 1h
+              description: 'Число несовпадений, найденных последней проверкой (check). Для RAID1/10 небольшие значения возможны из-за swap и временных файлов.'
+              tags:
+                - tag: component
+                  value: raid
+                - tag: raid
+                  value: '{#MDNAME}'
+              trigger_prototypes:
+                - uuid: 1008e9b88030439a9138378e13601f15
+                  expression: 'last(/Linux MDRAID by Zabbix agent/mdraid.array[{#MDNAME},mismatch_cnt])>{$MDRAID.MISMATCH.MAX}'
+                  name: 'RAID {#MDNAME}: обнаружены несовпадения данных (mismatch_cnt)'
+                  priority: WARNING
+                  description: 'Запустите проверку и при необходимости repair: echo repair > /sys/block/{#MDNAME}/md/sync_action'
+        - uuid: a00d77541e7841d9942895fd31135fd8
+          name: 'Обнаружение дисков MD RAID'
+          key: mdraid.members.discovery
+          delay: 1h
+          lifetime: 7d
+          description: 'Обнаружение дисков-участников массивов'
+          item_prototypes:
+            - uuid: 6823ef6ae38c4b10ad16c400777e63ba
+              name: 'RAID {#MDNAME}: диск {#MDDISK}: состояние'
+              key: 'mdraid.member[{#MDNAME},{#MDDEV},state]'
+              delay: 1m
+              trends: '0'
+              value_type: CHAR
+              description: 'in_sync, spare, faulty, write_mostly и т.д.'
+              tags:
+                - tag: component
+                  value: raid
+                - tag: raid
+                  value: '{#MDNAME}'
+                - tag: disk
+                  value: '{#MDDISK}'
+              trigger_prototypes:
+                - uuid: c7ac07fbf64c41ab8fe4e56613a0712c
+                  expression: 'find(/Linux MDRAID by Zabbix agent/mdraid.member[{#MDNAME},{#MDDEV},state],,"like","faulty")=1'
+                  name: 'RAID {#MDNAME}: диск {#MDDISK} помечен как сбойный (faulty)'
+                  priority: AVERAGE
+                  description: 'Замените диск: mdadm /dev/{#MDNAME} --remove /dev/{#MDDISK}'
+            - uuid: 58e32eb103e04759b6592b73de8bc45c
+              name: 'RAID {#MDNAME}: диск {#MDDISK}: исправленные ошибки чтения'
+              key: 'mdraid.member[{#MDNAME},{#MDDEV},errors]'
+              delay: 5m
+              description: 'Количество ошибок чтения, исправленных за счёт избыточности'
+              tags:
+                - tag: component
+                  value: raid
+                - tag: raid
+                  value: '{#MDNAME}'
+                - tag: disk
+                  value: '{#MDDISK}'
+              trigger_prototypes:
+                - uuid: a9efa56100bb438d8e69582cbcc23dac
+                  expression: 'change(/Linux MDRAID by Zabbix agent/mdraid.member[{#MDNAME},{#MDDEV},errors])>0'
+                  name: 'RAID {#MDNAME}: на диске {#MDDISK} растёт число ошибок чтения'
+                  priority: WARNING
+                  description: 'Проверьте SMART диска: smartctl -a /dev/{#MDDISK}'
+                  manual_close: 'YES'
+                  recovery_mode: NONE
+      valuemaps:
+        - uuid: e577207965914056b67fe394717698a3
+          name: 'MDRAID status'
+          mappings:
+            - value: '0'
+              newvalue: OK
+            - value: '1'
+              newvalue: 'Синхронизация / проверка'
+            - value: '2'
+              newvalue: Деградирован
+            - value: '3'
+              newvalue: 'Неактивен / отказ'
